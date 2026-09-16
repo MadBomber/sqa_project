@@ -17,5 +17,7 @@
 
 import_up "dev/quality.loki"
 import_up "dev/quality_rails.loki" if ENV["RAILS_ROOT"]
-import_up "dev/gem_tasks.loki"
 import_up "dev/git.loki"
+import_up "dev/iterm_tasks.loki"
+import_up "dev/doc_tasks.loki"
+import_up "dev/gem_tasks.loki"

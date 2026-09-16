@@ -14,8 +14,8 @@ This workspace has [asgard](https://github.com/MadBomber/asgard) `.loki` task fi
 
 - **`sqa/`** — the **core `sqa` gem**: `SQA::Stock`, `SQA::DataFrame` (Polars-backed), trading strategies, backtesting, portfolio management, genetic programming, KBS (RETE rule engine), real-time streaming, risk management, and more. This is the foundation every other repo depends on. A single `main`-branch checkout — there is no `develop` worktree anymore (it was collapsed back into `main` at some point; if you see references to `sqa/main` or `sqa/develop` elsewhere, e.g. in stale docs or `Gemfile`/`CLAUDE.md` text, they're outdated). See `sqa/CLAUDE.md` for its detailed architecture.
 - **`sqa-tai/`** — `sqa-tai` gem, a Ruby wrapper around the TA-Lib C library providing 136+ technical indicators (SMA, RSI, MACD, Bollinger Bands, etc.). The `sqa` gem delegates all indicator math here via `SQAI` / `SQA::TAI` — **do not add indicators to `sqa` itself**, contribute to `sqa-tai` instead. Requires the TA-Lib C library installed (`brew install ta-lib`).
-- **`sqa-cli/`** — `sqa-cli` gem, command-line interface built on top of `sqa` (depends on a pinned `sqa` version in its gemspec; for local dev its `Gemfile` overrides with `path: "../sqa"`). Exposes analysis/backtesting/portfolio commands.
-- **`sqa-advisor/`** — `sqa-advisor` gem, an agentic CLI that wraps Claude (via RubyLLM) with 14 financial tools built on `sqa` + Yahoo Finance data, producing structured Markdown investment reports. Its `Gemfile` also overrides `sqa` with `path: "../sqa"` for local dev. See `sqa-advisor/CLAUDE.md` for its agent/tool architecture (note: that file's "Local gem dependency" section still says `path: "../sqa/main"` — outdated, fix when next touching that doc).
+- **`sqa-cli/`** — `sqa-cli` gem, command-line interface built on top of `sqa` (depends on a pinned `sqa` version in its gemspec; in dev bundle mode its `Gemfile.local` overrides with `path: "../sqa"` — see "Bundle mode" below). Exposes analysis/backtesting/portfolio commands.
+- **`sqa-advisor/`** — `sqa-advisor` gem, an agentic CLI that wraps Claude (via RubyLLM) with 14 financial tools built on `sqa` + Yahoo Finance data, producing structured Markdown investment reports. Its `Gemfile.local` also overrides `sqa` with `path: "../sqa"` for dev bundle mode. See `sqa-advisor/CLAUDE.md` for its agent/tool architecture (note: that file's "Local gem dependency" section still says `path: "../sqa/main"` — outdated, fix when next touching that doc).
 - **`sqa-rails/`** — Rails 8 demo web app for SQA (uses ClaudeOnRails; see `sqa-rails/.claude-on-rails/context.md`). Renamed from `sqa_demo-rails`; the GitHub remote is still `madbomber/sqa_demo-rails`. Not a packaged gem — no `build`/`install`/`release` tasks.
 - **`sqa-sinatra/`** — Sinatra demo web app for SQA with ApexCharts.js-based interactive charts; requires TA-Lib and Redis (for KBS strategy). Renamed from `sqa_demo-sinatra`; the GitHub remote is still `madbomber/sqa_demo-sinatra`. Packaged as the `sqa_demo-sinatra` gem (underscore differs from the directory name).
 
@@ -31,6 +31,15 @@ sqa-tai  →  sqa  →  sqa-cli
 ```
 
 When making a change that spans repos (e.g. adding an indicator), start in `sqa-tai`, then update `sqa`'s dependency, then downstream consumers as needed. Each downstream gemspec pins a `sqa` version — check before assuming a core change is immediately visible to `sqa-cli`/`sqa-advisor`.
+
+## Bundle mode (direnv + `.bundle_mode`)
+
+The workspace follows the `robot_lab_project` direnv/loki pattern. The root `.envrc` reads `.bundle_mode` (gitignored, `watch_file`-tracked) and exports `BUNDLE_GEMFILE` for the whole workspace:
+
+- **dev** (default) → `Gemfile.local` — sibling checkouts via `path:` overrides
+- **prod** → `Gemfile` — released gems only
+
+Switch with `asgard dev` / `asgard prod` (or `asgard set_env` to toggle) from the workspace root; direnv reloads every shell at its next prompt. Each component's `.envrc` does `source_up` and exports `RR` (plus `RAILS_ROOT` in `sqa-rails`) but must **not** re-export `BUNDLE_GEMFILE` — a component-level export would silently override the workspace-wide mode (`asgard dev`/`prod` warns if one appears).
 
 ## Common Commands
 

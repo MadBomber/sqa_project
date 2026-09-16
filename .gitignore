@@ -6,4 +6,5 @@
 /sqa-rails/
 /sqa-sinatra/
 
+.bundle_mode
 .DS_Store
