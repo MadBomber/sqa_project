@@ -9,14 +9,14 @@
 # quality_rails.loki) rather than maintaining a local copy. Each file is
 # named explicitly so `import_up` keeps working no matter how deeply the
 # project is nested under madbomber/ — it walks up from the component until
-# it finds each one. quality_rails.loki is imported only when RAILS_ROOT is
+# it finds each one. rails/quality_rails.loki is imported only when RAILS_ROOT is
 # set. asgard runs as a separate process outside the app it's checking, so
 # `defined?(Rails)` never sees the app's Rails constant — RAILS_ROOT is set
 # in a Rails repo's own .envrc (`export RAILS_ROOT=$RR`, after RR is
 # defined) as the signal instead.
 
 import_up "dev/quality.loki"
-import_up "dev/quality_rails.loki" if ENV["RAILS_ROOT"]
+import_up "dev/rails/quality_rails.loki" if ENV["RAILS_ROOT"]
 import_up "dev/git.loki"
 import_up "dev/iterm_tasks.loki"
 import_up "dev/doc_tasks.loki"
