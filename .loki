@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 # SQA workspace — entry point. Run `asgard help` for available tasks.
 #
-# Pulls in the shared cross-project toolkit from projects/workspace/ (repo
-# lists, @@core, git/quality/gems/sync/overview tasks). ws_repos is loaded
-# first so @@core/@@repos are defined before the other modules reference them.
+# Pulls in the shared cross-project toolkit from dev/workspace/ (repo lists,
+# @@core, git/quality/gems/sync/overview tasks). All of it is loaded before
+# the class body below, so @@core/@@repos are defined when it reads them.
 # ws_repos auto-derives everything from the filesystem: core = sqa,
 # extensions = the sqa-* gems whose gemspecs depend on sqa (sqa-tai is a gem
 # but not an extension — sqa depends on IT).
@@ -12,11 +12,16 @@
 # components (sqa-rails included) with CHANGELOG updates and per-repo commits —
 # richer than the shared toolkit's bump_versions.
 
-import_up "workspace/ws_repos.loki"
-import_up "workspace/*.loki"
+import_up "dev/workspace/.loki"
 import "ws_version.loki"
 
 class Tasks
+  # Stand-alone applications: sqa-cli and sqa-advisor (CLI), sqa-rails and
+  # sqa-sinatra (web). sqa-rails carries no gemspec so it never appears in
+  # @@gems, but it belongs here semantically. Everything else is a library.
+  @@apps ||= %w( sqa-cli sqa-advisor sqa-rails sqa-sinatra ).freeze
+  @@libs ||= @@gems.reject { @@apps.include?(_1) }.freeze
+
   helper(:workspace_version) do
     file = Dir.glob("#{@@core}/lib/**/version.rb").first
     file ? File.read(file)[/VERSION\s*=\s*['"]([^'"]+)['"]/, 1] : "?.?.?" rescue "?.?.?"
@@ -35,6 +40,8 @@ class Tasks
   @@remotes ||= {
     "sqa"         => "sqa",
     "sqa-tai"     => "sqa-tai",
+    "sqa-bi"      => "sqa-bi",
+    "sqa-chart"   => "sqa-chart",
     "sqa-cli"     => "sqa-cli",
     "sqa-advisor" => "sqa-advisor",
     "sqa-sinatra" => "sqa_demo-sinatra",
