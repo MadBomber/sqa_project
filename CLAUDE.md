@@ -12,10 +12,11 @@ This workspace has [asgard](https://github.com/MadBomber/asgard) `.loki` task fi
 
 ## Repos in this workspace
 
-- **`sqa/`** — the **core `sqa` gem**: `SQA::Stock`, `SQA::DataFrame` (Polars-backed), trading strategies, backtesting, portfolio management, genetic programming, KBS (RETE rule engine), real-time streaming, risk management, and more. This is the foundation every other repo depends on. A single `main`-branch checkout — there is no `develop` worktree anymore (it was collapsed back into `main` at some point; if you see references to `sqa/main` or `sqa/develop` elsewhere, e.g. in stale docs or `Gemfile`/`CLAUDE.md` text, they're outdated). See `sqa/CLAUDE.md` for its detailed architecture.
+- **`sqa/`** — the **core `sqa` gem**: `SQA::Stock`, `SQA::DataFrame` (pure-Ruby columnar table), trading strategies, backtesting, portfolio management, genetic programming, KBS (RETE rule engine), real-time streaming, risk management, and more. This is the foundation every other repo depends on. A single `main`-branch checkout — there is no `develop` worktree anymore (it was collapsed back into `main` at some point; if you see references to `sqa/main` or `sqa/develop` elsewhere, e.g. in stale docs or `Gemfile`/`CLAUDE.md` text, they're outdated). See `sqa/CLAUDE.md` for its detailed architecture.
 - **`sqa-tai/`** — `sqa-tai` gem, a Ruby wrapper around the TA-Lib C library providing 136+ technical indicators (SMA, RSI, MACD, Bollinger Bands, etc.). The `sqa` gem delegates all indicator math here via `SQAI` / `SQA::TAI` — **do not add indicators to `sqa` itself**, contribute to `sqa-tai` instead. Requires the TA-Lib C library installed (`brew install ta-lib`).
+- **`sqa-bi/`** — `sqa-bi` gem, Bayesian inference over discrete outcomes from time series data (`SQA::BI`): priors with Laplace smoothing, Gaussian KDE likelihoods, and a posterior carrying entropy / confidence / KL divergence. Like `sqa-tai` it is a **leaf** — no runtime dependencies, and deliberately **not** dependent on `sqa`, so `sqa` can depend on it. An LLM can optionally supply the prior or act as a likelihood function over textual evidence; `ruby_llm` is required lazily so the core math loads without it. Ported 2026-09-20 from the `bayesian_inference` prototype in `experiments/ai_misc/`. See `sqa-bi/CLAUDE.md`.
 - **`sqa-cli/`** — `sqa-cli` gem, command-line interface built on top of `sqa` (depends on a pinned `sqa` version in its gemspec; in dev bundle mode its `Gemfile.local` overrides with `path: "../sqa"` — see "Bundle mode" below). Exposes analysis/backtesting/portfolio commands.
-- **`sqa-advisor/`** — `sqa-advisor` gem, an agentic CLI that wraps Claude (via RubyLLM) with 14 financial tools built on `sqa` + Yahoo Finance data, producing structured Markdown investment reports. Its `Gemfile.local` also overrides `sqa` with `path: "../sqa"` for dev bundle mode. See `sqa-advisor/CLAUDE.md` for its agent/tool architecture (note: that file's "Local gem dependency" section still says `path: "../sqa/main"` — outdated, fix when next touching that doc).
+- **`sqa-advisor/`** — `sqa-advisor` gem, an agentic CLI that wraps Claude (via RubyLLM) with 14 financial tools built on `sqa` + Yahoo Finance data, producing structured Markdown investment reports. Its `Gemfile.local` also overrides `sqa` with `path: "../sqa"` for dev bundle mode. Its technical-analysis and strategy-lab tools read daily bars from `sqa`'s market store (and so write to `sqa.db`); live quotes and fundamentals still come straight from Yahoo. See `sqa-advisor/CLAUDE.md` for its agent/tool architecture.
 - **`sqa-rails/`** — Rails 8 demo web app for SQA (uses ClaudeOnRails; see `sqa-rails/.claude-on-rails/context.md`). Renamed from `sqa_demo-rails`; the GitHub remote is still `madbomber/sqa_demo-rails`. Not a packaged gem — no `build`/`install`/`release` tasks.
 - **`sqa-sinatra/`** — Sinatra demo web app for SQA with ApexCharts.js-based interactive charts; requires TA-Lib and Redis (for KBS strategy). Renamed from `sqa_demo-sinatra`; the GitHub remote is still `madbomber/sqa_demo-sinatra`. Packaged as the `sqa_demo-sinatra` gem (underscore differs from the directory name).
 
@@ -24,13 +25,14 @@ There is no `sqa-tai_backup/` anymore — it was a stale, stuck-mid-rebase check
 ## Dependency order
 
 ```
-sqa-tai  →  sqa  →  sqa-cli
-                 →  sqa-advisor
-                 →  sqa-rails
-                 →  sqa-sinatra
+sqa-tai  ─┐
+sqa-bi   ─┴→  sqa  →  sqa-cli
+                   →  sqa-advisor
+                   →  sqa-rails
+                   →  sqa-sinatra
 ```
 
-When making a change that spans repos (e.g. adding an indicator), start in `sqa-tai`, then update `sqa`'s dependency, then downstream consumers as needed. Each downstream gemspec pins a `sqa` version — check before assuming a core change is immediately visible to `sqa-cli`/`sqa-advisor`.
+When making a change that spans repos (e.g. adding an indicator), start in `sqa-tai`, then update `sqa`'s dependency, then downstream consumers as needed. Each downstream gemspec sets a `sqa` version floor (`sqa-cli`/`sqa-sinatra` `>= 0.1.0`, the first SQLite-store release; `sqa-advisor` `>= 0.4.0` for `SQA::Lab`). RubyGems only has `sqa` 0.0.38, so prod bundle mode cannot resolve for those three until a newer `sqa` is released.
 
 ## Bundle mode (direnv + `.bundle_mode`)
 
@@ -43,7 +45,7 @@ Switch with `asgard dev` / `asgard prod` (or `asgard set_env` to toggle) from th
 
 ## Common Commands
 
-Prefer `asgard` (see Workspace Overview above) — `asgard quality` runs the full gate (Tests+Coverage, RuboCop, Flog, Flay, Reek) identically in every gem repo. Underlying raw commands, for reference — all 5 gem repos (`sqa`, `sqa-tai`, `sqa-cli`, `sqa-advisor`, `sqa-sinatra`) follow the same pattern:
+Prefer `asgard` (see Workspace Overview above) — `asgard quality` runs the full gate (Tests+Coverage, RuboCop, Flog, Flay, Reek) identically in every gem repo. Underlying raw commands, for reference — all 6 gem repos (`sqa`, `sqa-tai`, `sqa-bi`, `sqa-cli`, `sqa-advisor`, `sqa-sinatra`) follow the same pattern:
 
 ```bash
 bundle install
@@ -63,7 +65,7 @@ Reek runs in two equivalent places, both baseline-aware (fail only on new/worsen
 
 ### RuboCop — shared config
 
-All 5 gem repos share one `.rubocop.yml`, generated from `sqa_project/.rubocop.yml.common` — **edit the `.common` file, then run `asgard sync_rubocop` to propagate it**, don't edit a repo's `.rubocop.yml` directly (it'll just get overwritten next sync). The shared config is adapted from `robot_lab_project`'s real, working `.rubocop.yml` (Metrics thresholds, Style relaxations), not a generic default — see its own comments for why each cop is tuned the way it is. Notable repo-specific carve-outs already in there, so you don't have to rediscover them:
+All 6 gem repos share one `.rubocop.yml`, generated from `sqa_project/.rubocop.yml.common` — **edit the `.common` file, then run `asgard sync_rubocop` to propagate it**, don't edit a repo's `.rubocop.yml` directly (it'll just get overwritten next sync). The shared config is adapted from `robot_lab_project`'s real, working `.rubocop.yml` (Metrics thresholds, Style relaxations), not a generic default — see its own comments for why each cop is tuned the way it is. Notable repo-specific carve-outs already in there, so you don't have to rediscover them:
 - `Style/OpenStructUse` and `Style/GlobalVars` disabled globally — both are deliberate architecture in this codebase (OpenStruct vectors, `$DEBUG_ME`/`$data`), not accidents.
 - `Naming/VariableNumber` excludes `lib/api/alpha_vantage_api.rb`, `lib/sqa/tai/overlap_studies.rb`, `lib/sqa/tai/momentum_indicators.rb` — these mirror Alpha Vantage/TA-Lib's own literal API names (`t3`, `timeperiod1/2/3`) verbatim; renaming would break the API calls, not just the style.
 - `Metrics/ModuleLength` excludes `lib/sqa/tai/pattern_recognition.rb`, `lib/sqa/tai/momentum_indicators.rb`, and the two largest `sqa-sinatra` helper modules — many independent thin indicator/route-handler wrappers, long by breadth not complexity.
@@ -71,7 +73,7 @@ All 5 gem repos share one `.rubocop.yml`, generated from `sqa_project/.rubocop.y
 
 ### Reek — grandfathered baseline, not a clean slate
 
-Reek found ~450 pre-existing smells across the 5 repos when first enabled (2026-07-01) — nowhere near zero, and that's fine: the gate (`repo_dev.loki`'s `reek_gate`) only fails on **new or worsened** files per `.quality/reek_baseline.txt` in each repo, matching `robot_lab_project`'s own actual practice (most of its repos aren't clean either). Don't try to drive every repo to zero smells in one pass; fix smells opportunistically, and run `asgard reek_baseline` to ratchet the floor down after a genuine improvement. The shared `.reek.yml` lives at the workspace root (resolved by walking up from cwd, same mechanism as `robot_lab_project`'s).
+Reek found ~450 pre-existing smells across the then-5 repos when first enabled (2026-07-01) — nowhere near zero, and that's fine: the gate (`repo_dev.loki`'s `reek_gate`) only fails on **new or worsened** files per `.quality/reek_baseline.txt` in each repo, matching `robot_lab_project`'s own actual practice (most of its repos aren't clean either). Don't try to drive every repo to zero smells in one pass; fix smells opportunistically, and run `asgard reek_baseline` to ratchet the floor down after a genuine improvement. The shared `.reek.yml` lives at the workspace root (resolved by walking up from cwd, same mechanism as `robot_lab_project`'s).
 
 ### flog/flay/coverage gotcha (Ruby 4.x)
 
@@ -80,15 +82,13 @@ Reek found ~450 pre-existing smells across the 5 repos when first enabled (2026-
 ## Cross-cutting notes
 
 - All gems require Ruby >= 3.1/3.2 — check each gemspec. The active dev Ruby in this workspace is 4.0.x (rbenv) — `sqa-rails` currently pins `.ruby-version` to `4.0.0-preview2`, which isn't installed (only 4.0.4/4.0.5 are); `asgard`/`bundle`/etc. will fail there with an rbenv "version not installed" error until that's reconciled.
-- `sqa`'s `SQA::DataFrame` wraps `polars-df` (Rust-backed); prefer vectorized/column operations over row iteration everywhere downstream too. `polars-df` ships precompiled native gems for common platforms — if a `bundle install`/`update` ever falls back to compiling it from source (Cargo output, takes several minutes), check whether a matching precompiled version is already installed locally (`gem list polars-df`) and `bundle update polars-df sqa` to reuse it instead of waiting out the Rust build.
+- `sqa`'s `SQA::DataFrame` holds its columns in a pure-Ruby `SQA::DataFrame::Table` (`lib/sqa/data_frame/table.rb`) — `polars-df` was removed 2026-11-28, so no component has a Rust/native DataFrame dependency anymore (it had no precompiled gem for Ruby 4.1 previews and blocked `bundle install` there). `df.data` is that Table; `df["col"].to_a` gives a plain Array. Tables are immutable: operations return a new one.
 - TA-Lib arrays must be **oldest-first** (ascending chronological) — this convention from `sqa`/`sqa-tai` propagates to any code in `sqa-cli`/`sqa-advisor`/the demo apps that touches price arrays.
 - API keys (Alpha Vantage, Anthropic/OpenAI) are read from environment variables only across all repos — never hardcoded.
 - Gems in the shared rbenv gemset (`~/.rbenv/versions/4.0.5/...`) can get modified/removed by something outside any single repo's `bundle install` while you're mid-session (observed 2026-07-01: `bundle exec rubocop`/`rake` intermittently died with a bare exit code and zero output, or `Bundler::GemNotFound`/"gemspec ... missing or broken" for an unrelated gem, then worked again moments later with no code change). If a command that worked a minute ago suddenly fails with a missing/corrupt gem error, re-run `bundle install` (or `gem pristine <name>`) and retry before assuming it's a real regression — it likely isn't.
 
 ### Other Ruby 3.5/4.x compatibility fixes already applied in `sqa`
 
-These were real bugs surfaced by running the test suite under Ruby 4.0, not tooling artifacts — if similar errors reappear (e.g. after a `polars-df` or `minitest` upgrade), check whether they've regressed:
+These were real bugs surfaced by running the test suite under Ruby 4.0, not tooling artifacts — if similar errors reappear (e.g. after a `minitest` upgrade), check whether they've regressed:
 - `ostruct` is a "bundled gem" (not default) in Ruby 3.5+; `sqa.gemspec` declares it explicitly since `lib/sqa/{backtest,multi_timeframe,stream}.rb` and `SQA::Strategy` vectors rely on `OpenStruct`.
-- `Polars::Series#apply` was renamed to `#map_elements`, and `Polars::DataFrame#with_column` (singular) was removed in favor of `#with_columns` (plural) — fixed in `lib/sqa/data_frame.rb`, `lib/sqa/data_frame/alpha_vantage.rb`, `lib/sqa/stock.rb`.
-- `Polars::DataFrame#sort`'s `reverse:` kwarg was renamed to `descending:` — same files.
 - `Minitest::Mock` was split out of `minitest` into the separate `minitest-mock` gem starting at `minitest` 5.27 — `sqa.gemspec` now declares `minitest-mock` explicitly and `test/test_helper.rb` requires `minitest/mock`.
